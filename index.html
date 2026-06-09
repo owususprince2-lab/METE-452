@@ -1,555 +1,960 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>METE / MSE 452 Pre-Test — Answer Sheet</title>
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="text/babel">
-      const { useState, useEffect, useRef, useCallback } = React;
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>METE/MSE 452 — Pre-Test</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #fdf8f3;
+      --surface: #ffffff;
+      --surface2: #f5ede3;
+      --border: #e2cdb8;
+      --brown-deep: #3d1f0d;
+      --brown-mid: #7b4a2d;
+      --brown-light: #b07d5a;
+      --brown-pale: #d4a882;
+      --accent: #7b4a2d;
+      --accent-warm: #c2763a;
+      --success: #4a7c59;
+      --warning: #c2763a;
+      --danger: #9b3030;
+      --text: #2a1408;
+      --text-mid: #5c3520;
+      --muted: #9c7a64;
+      --card-shadow: 0 4px 32px rgba(61,31,13,0.10);
+    }
 
-      const GEOFENCE = { lat: 6.6749, lng: -1.5716, radiusMeters: 20000 };
-      const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzQ49ebOvpIuttMBXh7gkCRU857mK6T0Hr3v4yiEisPzHjwHdaPFyD744kWGVu81KymqA/exec";
-      const TOTAL_TIME = 4 * 60; // 4 minutes total
-      const TAB_PENALTY = 0.5;
-      const ADMIN_PASSWORD = "admin123";
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-      function haversineMeters(lat1, lon1, lat2, lon2) {
-        const R = 6371000, toRad = d => d * Math.PI / 180;
-        const dLat = toRad(lat2-lat1), dLon = toRad(lon2-lon1);
-        const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-      }
-      function isInsideFence(lat, lng) {
-        return haversineMeters(GEOFENCE.lat, GEOFENCE.lng, lat, lng) <= GEOFENCE.radiusMeters;
-      }
-      function normalise(str) {
-        return (str||"").toLowerCase().replace(/[^a-z0-9\s\/\-]/g,'').replace(/\s+/g,' ').trim();
-      }
-      function checkWord(val, accepts) {
-        const n = normalise(val);
-        return accepts.some(a => normalise(a) === n || n.includes(normalise(a)));
-      }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
 
-      /* Question schema — no question text shown, just used for scoring */
-      const QUESTIONS = [
-        { id:1,  type:"word", marks:2, accept:["anaerobic digestion","anaerobic","anaerobic digestion process"] },
-        { id:2,  type:"word", marks:2, accept:["solidification","stabilization","solidification/stabilization","stabilisation","solidification/stabilisation","solidification stabilization","solidification stabilisation"] },
-        { id:3,  type:"word", marks:2, accept:["biochar bio-oil syngas","bio-oil biochar syngas","biochar syngas bio-oil","syngas biochar bio-oil","syngas bio-oil biochar","bio-oil syngas biochar","biochar, bio-oil, syngas","bio-oil, biochar, syngas","syngas, biochar, bio-oil","biochar, syngas, bio-oil","syngas, bio-oil, biochar","bio-oil, syngas, biochar"] },
-        { id:4,  type:"word", marks:2, accept:["bio-oil","biooil","bio oil"] },
-        { id:5,  type:"word", marks:2, accept:["high ph","alkaline","alkaline conditions","high ph alkaline conditions","alkalinity","high alkalinity"] },
-        { id:6,  type:"mcq",  marks:1, answer:"C" },
-        { id:7,  type:"mcq",  marks:1, answer:"A" },
-        { id:8,  type:"mcq",  marks:1, answer:"C" },
-        { id:9,  type:"mcq",  marks:1, answer:"A" },
-        { id:10, type:"mcq",  marks:1, answer:"C" },
-      ];
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 15% 5%, rgba(194,118,58,0.10) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 40% at 85% 90%, rgba(123,74,45,0.08) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
 
-      /* ── Geofence hook ── */
-      function useGeofence(active) {
-        const [geoStatus, setGeoStatus] = useState("checking");
-        const [geoMessage, setGeoMessage] = useState("");
-        const [accuracy, setAccuracy] = useState(null);
-        const watchRef = useRef(null), recheckRef = useRef(null), failCount = useRef(0);
+    .page { position: relative; z-index: 1; }
 
-        const evaluate = useCallback((pos) => {
-          const { latitude, longitude, accuracy: acc } = pos.coords;
-          if (acc > 1000) { setGeoMessage("Accuracy too low — move to a window."); return; }
-          setAccuracy(Math.round(acc));
-          if (isInsideFence(latitude, longitude)) {
-            failCount.current = 0; setGeoStatus("allowed"); setGeoMessage("");
-          } else {
-            failCount.current++;
-            if (failCount.current >= 3) { setGeoStatus("outside"); setGeoMessage("You must be within KNUST College of Engineering."); }
-            else { setGeoMessage(`Verifying location (${failCount.current}/3)…`); }
-          }
-        }, []);
+    /* ── GEO BLOCK OVERLAY ── */
+    #geo-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(61,31,13,0.92);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    #geo-overlay.active { display: flex; }
 
-        const onError = useCallback((err) => {
-          if (err.code === err.PERMISSION_DENIED) { setGeoStatus("denied"); setGeoMessage("Location permission denied. Allow access and reload."); }
-          else { setGeoStatus("error"); setGeoMessage("Location unavailable. Check GPS settings."); }
-        }, []);
+    .geo-card {
+      background: var(--surface);
+      border: 2px solid var(--danger);
+      border-radius: 24px;
+      padding: 48px 40px;
+      max-width: 440px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 8px 40px rgba(155,48,48,0.25);
+      animation: fadeUp 0.4s ease both;
+    }
 
-        useEffect(() => {
-          if (!active) return;
-          if (!navigator.geolocation) { setGeoStatus("unavailable"); return; }
-          const opts = { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 };
-          navigator.geolocation.getCurrentPosition(evaluate, onError, opts);
-          watchRef.current = navigator.geolocation.watchPosition(evaluate, onError, opts);
-          recheckRef.current = setInterval(() => navigator.geolocation.getCurrentPosition(evaluate, onError, opts), 45000);
-          return () => { if (watchRef.current) navigator.geolocation.clearWatch(watchRef.current); clearInterval(recheckRef.current); };
-        }, [active, evaluate, onError]);
+    .geo-icon { font-size: 60px; margin-bottom: 16px; display: block; }
+    .geo-title { font-family: 'Playfair Display', serif; font-size: 24px; font-weight: 700; color: var(--danger); margin-bottom: 12px; }
+    .geo-sub { font-size: 15px; color: var(--text-mid); line-height: 1.7; }
+    .geo-detail { margin-top: 16px; font-size: 12px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
 
-        return { geoStatus, geoMessage, accuracy };
-      }
+    /* ── GEO STATUS BAR ── */
+    #geo-status-bar {
+      background: rgba(194,118,58,0.10);
+      border: 1.5px solid rgba(194,118,58,0.25);
+      border-radius: 10px;
+      padding: 11px 16px;
+      margin-bottom: 22px;
+      font-size: 13px;
+      color: var(--brown-mid);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+    }
 
-      /* ══ MAIN APP ══ */
-      const App = () => {
-        const [view, setView] = useState("start");
-        const [studentName, setStudentName] = useState("");
-        const [indexNumber, setIndexNumber] = useState("");
-        const [programme, setProgramme] = useState("");
-        const [groupNumber, setGroupNumber] = useState("");
-        const [answers, setAnswers] = useState({});
-        const [timeLeft, setTimeLeft] = useState(TOTAL_TIME);
-        const [timerStarted, setTimerStarted] = useState(false);
-        const [tabSwitches, setTabSwitches] = useState(0);
-        const [submitted, setSubmitted] = useState(false);
-        const [adminPw, setAdminPw] = useState("");
-        const [showAdmin, setShowAdmin] = useState(false);
-        const timerRef = useRef(null);
+    .geo-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warning); flex-shrink: 0; animation: blink 1.2s infinite; }
+    .geo-dot.ok   { background: var(--success); animation: none; }
+    .geo-dot.fail { background: var(--danger);  animation: none; }
 
-        const { geoStatus, geoMessage, accuracy } = useGeofence(true);
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
 
-        /* Timer */
-        const startTimer = useCallback(() => {
-          if (timerRef.current) return;
-          timerRef.current = setInterval(() => {
-            setTimeLeft(t => {
-              if (t <= 1) { clearInterval(timerRef.current); doSubmit(); return 0; }
-              return t - 1;
-            });
-          }, 1000);
-        }, []);
+    /* ── REGISTRATION ── */
+    #reg-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 
-        /* Tab switch detection */
-        useEffect(() => {
-          if (view !== "sheet") return;
-          const onHide = () => { if (document.hidden && !submitted) setTabSwitches(p => p+1); };
-          document.addEventListener("visibilitychange", onHide);
-          return () => document.removeEventListener("visibilitychange", onHide);
-        }, [view, submitted]);
+    .reg-card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 24px;
+      padding: 52px 44px;
+      box-shadow: var(--card-shadow);
+      animation: fadeUp 0.6s ease both;
+    }
 
-        /* Anti-cheat */
-        useEffect(() => {
-          if (view !== "sheet") return;
-          const block = e => e.preventDefault();
-          document.addEventListener("contextmenu", block);
-          document.addEventListener("copy", block);
-          document.addEventListener("cut", block);
-          return () => {
-            document.removeEventListener("contextmenu", block);
-            document.removeEventListener("copy", block);
-            document.removeEventListener("cut", block);
-          };
-        }, [view]);
+    @keyframes fadeUp { from{opacity:0;transform:translateY(28px)} to{opacity:1;transform:translateY(0)} }
 
-        /* Force submit if geo fails mid-sheet */
-        useEffect(() => {
-          if (view === "sheet" && geoStatus === "outside" && !submitted) doSubmit();
-        }, [geoStatus, view]);
+    .reg-header { text-align: center; margin-bottom: 36px; }
 
-        const setAnswer = (qId, val) => {
-          setAnswers(p => ({ ...p, [qId]: val }));
-          if (!timerStarted) { setTimerStarted(true); startTimer(); }
-        };
+    .reg-badge {
+      display: inline-block;
+      background: linear-gradient(135deg, rgba(123,74,45,0.14), rgba(194,118,58,0.08));
+      border: 1.5px solid rgba(123,74,45,0.30);
+      color: var(--brown-mid);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      padding: 7px 18px;
+      border-radius: 30px;
+      margin-bottom: 18px;
+    }
 
-        const answeredCount = Object.keys(answers).filter(k => {
-          const v = answers[k]; return v !== undefined && v !== null && String(v).trim() !== "";
-        }).length;
+    .reg-title { font-family: 'Playfair Display', serif; font-size: 36px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; margin-bottom: 8px; color: var(--brown-deep); }
+    .reg-title span { color: var(--accent-warm); }
+    .reg-sub { font-size: 14px; color: var(--muted); letter-spacing: 0.3px; font-weight: 500; }
 
-        const formatTime = (s) => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
-        const timerColor = timeLeft <= 30 ? "text-red-600 animate-pulse" : timeLeft <= 60 ? "text-orange-500" : "text-indigo-700";
+    .field { margin-bottom: 22px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--brown-mid); margin-bottom: 9px; }
+    .field input { width: 100%; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 12px; padding: 14px 18px; font-family: 'DM Sans', sans-serif; font-size: 16px; color: var(--text); transition: border-color 0.2s, box-shadow 0.2s; outline: none; }
+    .field input:focus { border-color: var(--brown-mid); box-shadow: 0 0 0 3px rgba(123,74,45,0.12); }
+    .field input::placeholder { color: var(--muted); }
 
-        /* Score */
-        const calcScore = () => {
-          let raw = 0;
-          QUESTIONS.forEach(q => {
-            if (q.type === "word") { if (checkWord(answers[q.id]||"", q.accept)) raw += q.marks; }
-            else { if ((answers[q.id]||"").toString().trim().toUpperCase() === q.answer) raw += q.marks; }
-          });
-          const pen = tabSwitches * TAB_PENALTY;
-          return { raw, pen, final: Math.max(0, raw - pen) };
-        };
+    .prog-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+    .prog-btn { padding: 14px 10px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 12px; font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; transition: all 0.15s; text-align: center; line-height: 1.3; }
+    .prog-btn:hover { border-color: var(--brown-mid); color: var(--brown-mid); background: rgba(123,74,45,0.06); }
+    .prog-btn.selected { border-color: var(--brown-mid); background: var(--brown-mid); color: #fff; box-shadow: 0 3px 14px rgba(123,74,45,0.28); }
 
-        /* Submit */
-        const doSubmit = async () => {
-          if (submitted) return;
-          setSubmitted(true);
-          clearInterval(timerRef.current);
-          const { raw, pen, final } = calcScore();
-          const maxScore = QUESTIONS.reduce((s,q) => s+q.marks, 0);
-          const pct = ((final/maxScore)*100).toFixed(1);
-          const ansStr = QUESTIONS.map(q => `Q${q.id}=${answers[q.id]||'-'}`).join(',');
-          const payload = {
-            sheet:"Sheet2", studentName, indexNumber, programme, groupNumber,
-            answers: ansStr, totalAnswered: answeredCount,
-            rawScore: raw, tabSwitches, tabPenalty: pen.toFixed(1),
-            finalScore: final.toFixed(1), maxScore,
-            percentage: pct, timeUsedSeconds: TOTAL_TIME - timeLeft,
-            timestamp: new Date().toLocaleString(),
-          };
-          try {
-            await fetch(SCRIPT_URL, { method:"POST", mode:"no-cors", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload) });
-          } catch(e) { console.error(e); }
-          setView("thankyou");
-        };
+    .group-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 8px; margin-top: 4px; }
+    .group-btn { padding: 10px 4px; background: var(--surface2); border: 1.5px solid var(--border); border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 700; color: var(--muted); cursor: pointer; transition: all 0.15s; text-align: center; }
+    .group-btn:hover { border-color: var(--brown-mid); color: var(--brown-mid); background: rgba(123,74,45,0.07); }
+    .group-btn.selected { border-color: var(--brown-mid); background: var(--brown-mid); color: #fff; box-shadow: 0 2px 10px rgba(123,74,45,0.25); }
 
-        /* ── Admin view ── */
-        const AdminView = () => {
-          const [results, setResults] = useState([]);
-          const [loading, setLoading] = useState(true);
-          const load = async () => {
-            setLoading(true);
-            try {
-              const res = await fetch(`${SCRIPT_URL}?sheet=Sheet2`);
-              const data = await res.json();
-              setResults(data.filter(r => !r.sheet || r.sheet === "Sheet2"));
-            } catch(e) { console.error(e); }
-            setLoading(false);
-          };
-          useEffect(() => { load(); }, []);
-          const sc = results.map(r => parseFloat(r.finalScore)||0);
-          const s = results.length ? { high: Math.max(...sc), low: Math.min(...sc), avg: (sc.reduce((a,b)=>a+b,0)/sc.length).toFixed(1) } : { high:0, low:0, avg:0 };
-          return (
-            <div className="min-h-screen bg-gray-50 p-6">
-              <div className="max-w-7xl mx-auto">
-                <div className="bg-white rounded-lg shadow p-6 mb-4">
-                  <div className="flex justify-between items-center mb-4">
-                    <h2 className="text-2xl font-bold">Admin — METE/MSE 452 Answer Sheet</h2>
-                    <div className="flex gap-2">
-                      <button onClick={load} className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">Refresh</button>
-                      <button onClick={() => setView("start")} className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600">Exit</button>
-                    </div>
-                  </div>
-                  {loading ? <p>Loading…</p> : results.length === 0 ? <p className="text-gray-500">No submissions yet.</p> : (<>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-                      {[["Submissions",results.length,"blue"],["Highest",`${s.high}/15`,"green"],["Average",`${s.avg}/15`,"yellow"],["Lowest",`${s.low}/15`,"red"]].map(([l,v,c])=>(
-                        <div key={l} className={`bg-${c}-50 rounded-lg p-4`}>
-                          <p className={`text-sm text-${c}-600 font-semibold`}>{l}</p>
-                          <p className={`text-2xl font-bold text-${c}-700`}>{v}</p>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="min-w-full divide-y divide-gray-200 text-sm">
-                        <thead className="bg-gray-50">
-                          <tr>{["#","Name","Index","Programme","Group","Raw","Switches","Penalty","Final","Pct","Time"].map(h=>(
-                            <th key={h} className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>
-                          ))}</tr>
-                        </thead>
-                        <tbody className="bg-white divide-y divide-gray-200">
-                          {results.map((r,i)=>(
-                            <tr key={i}>
-                              <td className="px-3 py-2 text-gray-500">{i+1}</td>
-                              <td className="px-3 py-2">{r.studentName}</td>
-                              <td className="px-3 py-2">{r.indexNumber}</td>
-                              <td className="px-3 py-2">{r.programme}</td>
-                              <td className="px-3 py-2">{r.groupNumber}</td>
-                              <td className="px-3 py-2 font-semibold">{r.rawScore}</td>
-                              <td className="px-3 py-2">{r.tabSwitches}</td>
-                              <td className="px-3 py-2 text-red-600">{r.tabPenalty}</td>
-                              <td className="px-3 py-2 font-bold text-indigo-600">{r.finalScore}</td>
-                              <td className="px-3 py-2"><span className="px-2 py-0.5 bg-gray-100 rounded">{r.percentage}%</span></td>
-                              <td className="px-3 py-2 text-xs text-gray-400">{r.timestamp}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </>)}
-                </div>
-                <p className="text-center text-xs text-gray-400">©Team Benny</p>
-              </div>
-            </div>
-          );
-        };
+    .selected-label { margin-top: 8px; font-size: 12px; color: var(--brown-mid); font-family: 'JetBrains Mono', monospace; min-height: 18px; font-weight: 600; }
 
-        if (view === "admin") return <AdminView />;
+    .info-box { background: rgba(194,118,58,0.08); border: 1.5px solid rgba(194,118,58,0.30); border-radius: 12px; padding: 16px 18px; margin-bottom: 26px; font-size: 13px; color: var(--brown-mid); line-height: 1.7; }
+    .info-box strong { display: block; margin-bottom: 5px; color: var(--accent-warm); font-size: 13px; }
 
-        /* ── GEO BLOCKED ── */
-        if ((geoStatus==="outside"||geoStatus==="denied"||geoStatus==="unavailable") && view !== "thankyou") {
-          return (
-            <div className="min-h-screen bg-red-50 flex items-center justify-center p-4">
-              <div className="max-w-sm w-full bg-white rounded-2xl shadow-xl p-8 text-center">
-                <div className="text-5xl mb-4">📍🚫</div>
-                <h2 className="text-2xl font-bold text-red-700 mb-3">Access Restricted</h2>
-                <p className="text-gray-700 mb-4">{geoMessage}</p>
-                <p className="text-sm text-gray-500 mb-6">You must be within the <strong>KNUST College of Engineering</strong>, Kumasi to access this sheet.</p>
-                <button onClick={() => window.location.reload()} className="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-semibold">Retry</button>
-                <p className="text-xs text-gray-400 mt-6">©Team Benny</p>
-              </div>
-            </div>
-          );
+    .btn-start { width: 100%; padding: 17px; background: linear-gradient(135deg, #7b4a2d, #5c3520); border: none; border-radius: 14px; font-family: 'DM Sans', sans-serif; font-size: 17px; font-weight: 700; color: #fff; letter-spacing: 0.3px; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s; box-shadow: 0 5px 22px rgba(61,31,13,0.22); }
+    .btn-start:hover { transform: translateY(-1px); box-shadow: 0 8px 28px rgba(61,31,13,0.30); }
+    .btn-start:active { transform: translateY(0); }
+    .btn-start:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* ── SHEET PAGE ── */
+    #sheet-page { display: none; min-height: 100vh; padding: 24px 16px 48px; }
+
+    .sheet-header {
+      max-width: 860px;
+      margin: 0 auto 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 28px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .student-info { display: flex; flex-direction: column; gap: 4px; }
+    .student-name { font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700; color: var(--brown-deep); }
+    .student-meta { font-size: 13px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+
+    .timer-block { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .timer-label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+
+    #timer-display { font-family: 'JetBrains Mono', monospace; font-size: 46px; font-weight: 600; color: var(--brown-mid); transition: color 0.3s; line-height: 1; }
+    #timer-display.warning { color: var(--warning); }
+    #timer-display.danger  { color: var(--danger); animation: pulse 0.6s infinite alternate; }
+
+    @keyframes pulse { from{opacity:1} to{opacity:0.5} }
+
+    .timer-not-started { font-size: 11px; color: var(--muted); text-align: center; font-style: italic; }
+
+    .tab-warning { font-size: 12px; color: var(--danger); font-family: 'JetBrains Mono', monospace; background: rgba(155,48,48,0.10); border: 1px solid rgba(155,48,48,0.30); border-radius: 8px; padding: 5px 12px; display: none; }
+    .tab-warning.visible { display: block; }
+
+    /* ── ANSWER SHEET CONTAINER ── */
+    .sheet-container {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* ── SCORE LEGEND ── */
+    .score-legend {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 24px;
+      display: flex;
+      gap: 24px;
+      align-items: center;
+      flex-wrap: wrap;
+      box-shadow: var(--card-shadow);
+    }
+
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--brown-mid); font-weight: 600; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .legend-dot.word { background: var(--accent-warm); }
+    .legend-dot.mcq  { background: var(--success); }
+    .legend-title { font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-right: 4px; }
+
+    /* ── SECTION HEADER ── */
+    .section-header {
+      padding: 14px 24px;
+      background: var(--brown-deep);
+      border-radius: 12px 12px 0 0;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.75);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .section-mark-badge { font-family: 'JetBrains Mono', monospace; color: #f0c897; font-size: 13px; }
+
+    /* ── WORD ANSWER CARD ── */
+    .word-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 0 0 14px 14px;
+      overflow: hidden;
+      box-shadow: var(--card-shadow);
+      margin-bottom: 4px;
+    }
+
+    .word-row {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      align-items: stretch;
+      border-bottom: 1px solid rgba(226,205,184,0.5);
+      transition: background 0.15s;
+    }
+
+    .word-row:last-child { border-bottom: none; }
+    .word-row.answered { background: rgba(194,118,58,0.06); }
+
+    .word-row-num {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      border-right: 1px solid rgba(226,205,184,0.5);
+      padding: 12px 0;
+    }
+
+    .word-row-input-wrap {
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .word-row-hint {
+      font-size: 11px;
+      color: var(--muted);
+      font-style: italic;
+      font-family: 'DM Sans', sans-serif;
+    }
+
+    .word-answer-box {
+      width: 100%;
+      background: var(--surface2);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 15px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      resize: none;
+    }
+
+    .word-answer-box:focus {
+      border-color: var(--accent-warm);
+      box-shadow: 0 0 0 3px rgba(194,118,58,0.15);
+    }
+
+    .word-answer-box::placeholder { color: var(--muted); font-style: italic; }
+    .word-answer-box.filled { border-color: var(--accent-warm); background: rgba(194,118,58,0.06); }
+
+    /* ── MCQ SECTION ── */
+    .mcq-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 0 0 14px 14px;
+      overflow: hidden;
+      box-shadow: var(--card-shadow);
+    }
+
+    .mcq-grid-header {
+      display: grid;
+      grid-template-columns: 52px repeat(4, 1fr);
+      padding: 10px 20px;
+      border-bottom: 1.5px solid var(--border);
+      background: var(--surface2);
+    }
+
+    .mcq-grid-header span { text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--brown-mid); }
+    .mcq-grid-header span:first-child { text-align: left; color: var(--muted); }
+
+    .mcq-row {
+      display: grid;
+      grid-template-columns: 52px repeat(4, 1fr);
+      padding: 6px 20px;
+      border-bottom: 1px solid rgba(226,205,184,0.5);
+      align-items: center;
+      transition: background 0.15s;
+    }
+
+    .mcq-row:last-child { border-bottom: none; }
+    .mcq-row:hover { background: rgba(123,74,45,0.04); }
+    .mcq-row.answered { background: rgba(74,124,89,0.06); }
+
+    .q-num { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 600; color: var(--muted); }
+
+    .option-cell { display: flex; justify-content: center; align-items: center; }
+    .option-cell input[type="radio"] { display: none; }
+
+    .option-cell label {
+      width: 46px;
+      height: 46px;
+      border-radius: 11px;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+    }
+
+    .option-cell label:hover { border-color: var(--brown-mid); color: var(--brown-mid); background: rgba(123,74,45,0.08); }
+    .option-cell input[type="radio"]:checked + label { border-color: var(--brown-mid); background: var(--brown-mid); color: #fff; box-shadow: 0 2px 12px rgba(123,74,45,0.30); }
+
+    /* ── PROGRESS ── */
+    .progress-bar-wrap {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 24px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .progress-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .progress-label { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--brown-mid); }
+    .progress-count { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--brown-mid); }
+    .progress-track { height: 8px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent-warm), var(--brown-mid)); border-radius: 99px; transition: width 0.3s ease; width: 0%; }
+
+    /* ── SUBMIT ── */
+    .submit-area { max-width: 860px; margin: 20px auto 0; display: flex; gap: 16px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+    .submit-note { font-size: 13px; color: var(--muted); flex: 1; }
+
+    .btn-submit { padding: 15px 44px; background: linear-gradient(135deg, #4a7c59, #366044); border: none; border-radius: 14px; font-family: 'DM Sans', sans-serif; font-size: 16px; font-weight: 700; color: #fff; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; box-shadow: 0 4px 20px rgba(74,124,89,0.28); }
+    .btn-submit:hover { transform: translateY(-1px); box-shadow: 0 6px 26px rgba(74,124,89,0.36); }
+    .btn-submit:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* ── THANKS PAGE ── */
+    #thanks-page { display: none; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; }
+
+    .thanks-card { width: 100%; max-width: 480px; background: var(--surface); border: 1.5px solid var(--border); border-radius: 24px; padding: 52px 44px; text-align: center; box-shadow: var(--card-shadow); animation: fadeUp 0.5s ease both; }
+
+    .result-emoji { font-size: 72px; margin-bottom: 16px; display: block; line-height: 1; }
+    .thanks-title { font-family: 'Playfair Display', serif; font-size: 28px; font-weight: 700; margin-bottom: 12px; color: var(--brown-deep); }
+    .thanks-sub { font-size: 15px; color: var(--text-mid); line-height: 1.7; }
+    .result-comment { margin-top: 20px; font-size: 22px; font-weight: 700; color: var(--brown-mid); font-family: 'Playfair Display', serif; }
+
+    .footer { text-align: center; margin-top: 32px; font-size: 12px; color: var(--muted); letter-spacing: 1px; }
+
+    @media (max-width: 600px) {
+      .reg-card { padding: 32px 22px; }
+      .mcq-grid-header, .mcq-row { grid-template-columns: 42px repeat(4,1fr); padding: 6px 8px; }
+      .option-cell label { width: 38px; height: 38px; font-size: 13px; border-radius: 8px; }
+      #timer-display { font-size: 36px; }
+      .group-grid { grid-template-columns: repeat(4,1fr); }
+      .prog-grid { grid-template-columns: 1fr; }
+      .word-row { grid-template-columns: 42px 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════ GEO BLOCK OVERLAY ══════════ -->
+<div id="geo-overlay">
+  <div class="geo-card">
+    <span class="geo-icon">📍🚫</span>
+    <div class="geo-title">Access Restricted</div>
+    <p class="geo-sub">This pre-test can only be taken within the <strong>College of Engineering, KNUST</strong>.<br/><br/>You appear to be outside the permitted area. Please ensure you are on campus and try again.</p>
+    <div class="geo-detail" id="geo-detail-msg">—</div>
+  </div>
+</div>
+
+<!-- ══════════ REGISTRATION ══════════ -->
+<div id="reg-page" class="page">
+  <div class="reg-card">
+    <div class="reg-header">
+      <div class="reg-badge">METE / MSE 452 · Pre-Test</div>
+      <div class="reg-title">Answer <span>Sheet</span></div>
+      <div class="reg-sub">Waste Characterisation &amp; Processing</div>
+    </div>
+
+    <div id="geo-status-bar">
+      <div class="geo-dot" id="geo-dot"></div>
+      <span id="geo-status-text">Verifying your location…</span>
+    </div>
+
+    <div class="info-box">
+      <strong>⚠ Instructions</strong>
+      10 questions · Q1–Q5: type your answer (2 marks each) · Q6–Q10: choose A/B/C/D (1 mark each) · Total = 15 marks · Timer starts on your first answer · 4 min total · Tab switch = −1.5 pts penalty · Must be on KNUST campus
+    </div>
+
+    <div class="field">
+      <label>Full Name</label>
+      <input type="text" id="reg-name" placeholder="Enter your full name" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label>Index Number</label>
+      <input type="text" id="reg-index" placeholder="e.g. 20234567" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label>Programme</label>
+      <div class="prog-grid" id="prog-grid">
+        <button type="button" class="prog-btn" data-prog="Materials Engineering" onclick="selectProg(this)">Materials Engineering</button>
+        <button type="button" class="prog-btn" data-prog="Metallurgical Engineering" onclick="selectProg(this)">Metallurgical Engineering</button>
+      </div>
+      <div class="selected-label" id="prog-selected-label"></div>
+    </div>
+    <div class="field">
+      <label>Group Number</label>
+      <div class="group-grid" id="group-grid"></div>
+      <div class="selected-label" id="group-selected-label"></div>
+    </div>
+
+    <button class="btn-start" id="btn-begin" onclick="beginQuiz()">Open Answer Sheet →</button>
+  </div>
+  <div class="footer">©Team Benny</div>
+</div>
+
+<!-- ══════════ ANSWER SHEET ══════════ -->
+<div id="sheet-page" class="page">
+  <div class="sheet-header">
+    <div class="student-info">
+      <div class="student-name" id="disp-name">—</div>
+      <div class="student-meta" id="disp-meta">—</div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+      <div class="timer-block">
+        <div class="timer-label">Time Remaining</div>
+        <div id="timer-display">4:00</div>
+      </div>
+      <div class="timer-not-started" id="timer-hint">Starts on first answer</div>
+      <div class="tab-warning" id="tab-warn">⚠ Tab switch detected</div>
+    </div>
+  </div>
+
+  <div class="sheet-container">
+
+    <!-- Score legend -->
+    <div class="score-legend">
+      <span class="legend-title">Marks:</span>
+      <div class="legend-item"><div class="legend-dot word"></div> Q1–Q5: Word answer — 2 marks each</div>
+      <div class="legend-item"><div class="legend-dot mcq"></div> Q6–Q10: MCQ — 1 mark each</div>
+      <div style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--brown-mid);font-weight:700;">
+        <span id="ans-count">0</span> / 10 answered
+      </div>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="progress-bar-wrap">
+      <div class="progress-top">
+        <span class="progress-label">Progress</span>
+        <span class="progress-count" id="progress-text">0 / 10</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+
+    <!-- ── SECTION A: Word Answers ── -->
+    <div>
+      <div class="section-header">
+        <span>Section A — Written Answers</span>
+        <span class="section-mark-badge">2 marks each · Q1–Q5</span>
+      </div>
+      <div class="word-card" id="word-section"></div>
+    </div>
+
+    <!-- ── SECTION B: MCQ ── -->
+    <div>
+      <div class="section-header">
+        <span>Section B — Multiple Choice</span>
+        <span class="section-mark-badge">1 mark each · Q6–Q10</span>
+      </div>
+      <div class="mcq-card">
+        <div class="mcq-grid-header">
+          <span>Q#</span>
+          <span>A</span>
+          <span>B</span>
+          <span>C</span>
+          <span>D</span>
+        </div>
+        <div id="mcq-section"></div>
+      </div>
+    </div>
+
+  </div><!-- end sheet-container -->
+
+  <div class="submit-area">
+    <div class="submit-note">Review all answers before submitting. You cannot change answers after submission.</div>
+    <button class="btn-submit" id="btn-submit" onclick="submitQuiz()">Submit Answers</button>
+  </div>
+
+  <div class="footer" style="margin-top:32px;">©Team Benny</div>
+</div>
+
+<!-- ══════════ THANK YOU ══════════ -->
+<div id="thanks-page" class="page" style="display:flex;align-items:center;justify-content:center;">
+  <div id="thanks-inner" style="display:none;text-align:center;">
+    <div class="thanks-card">
+      <span class="result-emoji" id="result-emoji">✅</span>
+      <div class="thanks-title">Submitted!</div>
+      <p class="thanks-sub">Your answers have been recorded, <strong id="thanks-name">—</strong>.<br/>Results will be shared by your instructor.</p>
+      <div class="result-comment" id="result-comment"></div>
+    </div>
+    <div class="footer">©Team Benny</div>
+  </div>
+</div>
+
+<script>
+  const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzQ49ebOvpIuttMBXh7gkCRU857mK6T0Hr3v4yiEisPzHjwHdaPFyD744kWGVu81KymqA/exec";
+  const TOTAL_TIME = 4 * 60;
+  const TAB_PENALTY = 1.5;
+  const TOTAL_Q = 10;
+
+  const KNUST_LAT = 6.6745;
+  const KNUST_LNG = -1.5716;
+  const ALLOWED_RADIUS_M = 2000;
+
+  // ── Questions config ──
+  // Q1-Q5: word answers. Accepted answers are normalised to lowercase, trimmed.
+  // Multiple accepted forms separated by |
+  const WORD_QUESTIONS = [
+    {
+      num: 1,
+      hint: "Name of the biological treatment process",
+      accepted: ["anaerobic digestion"]
+    },
+    {
+      num: 2,
+      hint: "Name of the waste treatment method",
+      accepted: ["solidification", "stabilization", "stabilisation", "solidification/stabilization", "solidification/stabilisation"]
+    },
+    {
+      num: 3,
+      hint: "List all three products (e.g. x, y, z)",
+      accepted: ["biochar, bio-oil, syngas", "bio-oil, biochar, syngas", "syngas, biochar, bio-oil",
+                 "biochar, syngas, bio-oil", "bio-oil, syngas, biochar", "syngas, bio-oil, biochar",
+                 "biochar bio-oil syngas", "bio-oil biochar syngas"]
+    },
+    {
+      num: 4,
+      hint: "Name of the pyrolysis product",
+      accepted: ["bio-oil", "bio oil"]
+    },
+    {
+      num: 5,
+      hint: "Name of the property / condition",
+      accepted: ["high ph", "alkaline", "alkaline conditions", "high alkalinity", "alkalinity"]
+    }
+  ];
+
+  // Q6-Q10: MCQ. Correct answer letter.
+  const MCQ_ANSWERS = {
+    6: 'C',
+    7: 'A',
+    8: 'C',
+    9: 'A',
+    10: 'C'
+  };
+
+  let studentName = '', indexNumber = '', groupNumber = '', programme = '';
+  let wordAnswers = {}; // q num -> typed text
+  let mcqAnswers  = {}; // q num -> letter
+  let timerInterval = null;
+  let timeLeft = TOTAL_TIME;
+  let timerStarted = false;
+  let tabSwitches = 0;
+  let submitted = false;
+  let locationVerified = false;
+
+  /* ── Haversine ── */
+  function haversineM(lat1, lng1, lat2, lng2) {
+    const R = 6371000, toRad = x => x * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+
+  /* ── Geo ── */
+  function verifyLocation() {
+    const dot = document.getElementById('geo-dot');
+    const text = document.getElementById('geo-status-text');
+    if (!navigator.geolocation) { dot.classList.add('fail'); text.textContent = '⚠ Geolocation not supported.'; return; }
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        const dist = haversineM(latitude, longitude, KNUST_LAT, KNUST_LNG);
+        const distKm = (dist/1000).toFixed(2);
+        if (dist <= ALLOWED_RADIUS_M) {
+          locationVerified = true;
+          dot.classList.add('ok');
+          text.textContent = `✓ Location confirmed — College of Engineering, KNUST (${distKm} km from centre)`;
+        } else {
+          locationVerified = false;
+          dot.classList.add('fail');
+          text.textContent = `✗ Outside permitted zone — you are ${distKm} km from KNUST Engineering.`;
+          document.getElementById('geo-detail-msg').textContent =
+            `Your position: ${latitude.toFixed(5)}, ${longitude.toFixed(5)} · ${distKm} km away · Accuracy ±${Math.round(accuracy)} m`;
+          document.getElementById('geo-overlay').classList.add('active');
         }
+      },
+      err => {
+        dot.classList.add('fail');
+        const msgs = {1:'Location permission denied. Please allow location access and refresh.',2:'Location unavailable.',3:'Location request timed out.'};
+        text.textContent = `⚠ ${msgs[err.code] || 'Location error.'}`;
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  }
+  verifyLocation();
 
-        /* ── CHECKING ── */
-        if (geoStatus === "checking" && view === "start") {
-          return (
-            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-              <div className="max-w-sm w-full bg-white rounded-2xl shadow-xl p-8 text-center">
-                <div className="text-5xl mb-4 animate-pulse">📍</div>
-                <h2 className="text-xl font-bold text-gray-800 mb-2">Verifying Location…</h2>
-                <p className="text-gray-500 text-sm mb-4">Allow location access when prompted.<br/>You must be at KNUST College of Engineering.</p>
-                {geoMessage && <div className="bg-yellow-50 border border-yellow-200 rounded p-3 text-sm text-yellow-700 mb-4">{geoMessage}</div>}
-                <div className="flex justify-center"><div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>
-                <p className="text-xs text-gray-400 mt-6">©Team Benny</p>
-              </div>
-            </div>
-          );
-        }
+  /* ── Programme selector ── */
+  function selectProg(btn) {
+    document.querySelectorAll('.prog-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    programme = btn.dataset.prog;
+    document.getElementById('prog-selected-label').textContent = `Selected: ${programme}`;
+  }
 
-        /* ── THANK YOU ── */
-        if (view === "thankyou") {
-          return (
-            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-              <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center">
-                <div className="text-6xl mb-4">✅</div>
-                <h2 className="text-3xl font-bold text-gray-800 mb-2">Submitted!</h2>
-                <p className="text-gray-600 mb-4">Your answers have been recorded, <strong>{studentName}</strong>.</p>
-                <p className="text-sm text-gray-500">Results will be shared by your instructor.</p>
-                <p className="text-xs text-gray-400 mt-8">©Team Benny</p>
-              </div>
-            </div>
-          );
-        }
-
-        /* ── REGISTRATION ── */
-        if (view === "start") {
-          return (
-            <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-              <div className="max-w-md w-full">
-                <div className="bg-white rounded-2xl shadow-xl p-8">
-                  <div className="text-center mb-6">
-                    <div className="text-4xl mb-2">📋</div>
-                    <h1 className="text-2xl font-bold text-gray-800">METE / MSE 452</h1>
-                    <p className="text-indigo-600 font-semibold">Pre-Test Answer Sheet</p>
-                    <p className="text-sm text-gray-500 mt-1">Waste Characterisation &amp; Processing</p>
-                  </div>
-
-                  {/* Geo badge */}
-                  <div className={`flex items-center gap-2 rounded-lg px-4 py-2 mb-5 text-sm font-medium ${geoStatus==="allowed" ? "bg-green-50 text-green-700 border border-green-200" : "bg-yellow-50 text-yellow-700 border border-yellow-200"}`}>
-                    <span className={`inline-block w-2.5 h-2.5 rounded-full flex-shrink-0 ${geoStatus==="allowed" ? "bg-green-500" : "bg-yellow-400 animate-pulse"}`}></span>
-                    {geoStatus==="allowed" ? `✅ Location verified — KNUST CoE${accuracy ? ` (±${accuracy} m)` : ""}` : "⏳ Verifying location…"}
-                  </div>
-
-                  {/* Rules */}
-                  <div className="bg-amber-50 border-l-4 border-amber-400 p-4 mb-6 text-sm text-amber-800">
-                    <p className="font-semibold mb-1">⚠ Instructions</p>
-                    <ul className="list-disc list-inside space-y-0.5">
-                      <li>10 questions · 4 minutes total</li>
-                      <li>Q1–5: type your word answer (2 marks each)</li>
-                      <li>Q6–10: select A, B, C or D (1 mark each)</li>
-                      <li>Timer starts on your first answer</li>
-                      <li>Tab switching: −0.5 pts per switch</li>
-                    </ul>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-                      <input type="text" value={studentName} onChange={e=>setStudentName(e.target.value)}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                        placeholder="Enter your full name" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Index Number</label>
-                      <input type="text" value={indexNumber} onChange={e=>setIndexNumber(e.target.value)}
-                        onPaste={e=>e.preventDefault()}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                        placeholder="e.g. 20234567" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Programme</label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {["Materials Engineering","Metallurgical Engineering"].map(p=>(
-                          <button key={p} onClick={()=>setProgramme(p)}
-                            className={`py-2 px-3 border-2 rounded-lg text-sm font-medium transition ${programme===p ? "border-indigo-600 bg-indigo-600 text-white" : "border-gray-300 text-gray-600 hover:border-indigo-400"}`}>
-                            {p}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Group Number</label>
-                      <div className="grid grid-cols-6 gap-1">
-                        {Array.from({length:17},(_,i)=>i+1).map(g=>(
-                          <button key={g} onClick={()=>setGroupNumber(`Group ${g}`)}
-                            className={`py-1.5 border-2 rounded text-sm font-bold transition ${groupNumber===`Group ${g}` ? "border-indigo-600 bg-indigo-600 text-white" : "border-gray-300 text-gray-500 hover:border-indigo-400"}`}>
-                            {g}
-                          </button>
-                        ))}
-                      </div>
-                      {groupNumber && <p className="text-xs text-indigo-600 mt-1 font-mono">Selected: {groupNumber}</p>}
-                    </div>
-
-                    <button onClick={async () => {
-                      if (!studentName.trim()||!indexNumber.trim()||!programme||!groupNumber) {
-                        alert("Please fill in all fields, select your programme and group."); return;
-                      }
-                      if (geoStatus !== "allowed") { alert("Location not verified yet. Please wait."); return; }
-                      const btn = document.getElementById("openBtn"); if(btn) btn.disabled=true;
-                      try {
-                        const res = await fetch(`${SCRIPT_URL}?sheet=Sheet2`);
-                        const data = await res.json();
-                        if (data.some(r=>String(r.indexNumber).trim()===String(indexNumber).trim())) {
-                          alert("This index number has already submitted. You cannot take the test again.");
-                          if(btn) btn.disabled=false; return;
-                        }
-                      } catch(e) { console.warn("Could not verify index — proceeding.",e); }
-                      setView("sheet");
-                    }} id="openBtn"
-                      disabled={geoStatus !== "allowed"}
-                      className={`w-full py-3 rounded-lg font-semibold text-white transition ${geoStatus==="allowed" ? "bg-indigo-600 hover:bg-indigo-700" : "bg-gray-300 cursor-not-allowed"}`}>
-                      {geoStatus==="allowed" ? "Open Answer Sheet →" : "Waiting for location…"}
-                    </button>
-
-                    <button onClick={()=>setShowAdmin(!showAdmin)} className="w-full text-sm text-gray-400 hover:text-gray-600 mt-1">
-                      {showAdmin ? "Hide Admin Login" : "Admin Login"}
-                    </button>
-                    {showAdmin && (
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <input type="password" value={adminPw} onChange={e=>setAdminPw(e.target.value)}
-                          placeholder="Admin password" className="w-full px-4 py-2 border border-gray-300 rounded-lg mb-2" />
-                        <button onClick={()=>{ if(adminPw===ADMIN_PASSWORD) setView("admin"); else alert("Incorrect password"); }}
-                          className="w-full bg-gray-600 text-white py-2 rounded-lg hover:bg-gray-700">Login as Admin</button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <p className="text-center text-xs text-gray-400 mt-4">©Team Benny</p>
-              </div>
-            </div>
-          );
-        }
-
-        /* ══ ANSWER SHEET ══ */
-        return (
-          <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-3">
-            <div className="max-w-2xl mx-auto">
-
-              {/* Geo warning */}
-              {geoStatus !== "allowed" && geoStatus !== "checking" && (
-                <div className="bg-red-600 text-white text-center font-semibold py-2 px-4 rounded-lg mb-3 animate-pulse">
-                  ⚠️ Location check failed — your sheet will be submitted automatically.
-                </div>
-              )}
-
-              {/* Header bar */}
-              <div className="bg-white rounded-xl shadow-md px-5 py-3 mb-3 flex items-center justify-between gap-4 flex-wrap">
-                <div>
-                  <p className="font-bold text-gray-800 text-base">{studentName}</p>
-                  <p className="text-xs text-gray-500 font-mono">{indexNumber} · {programme} · {groupNumber}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  {/* Geo dot */}
-                  <span className={`flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full ${geoStatus==="allowed" ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
-                    <span className={`w-2 h-2 rounded-full inline-block ${geoStatus==="allowed" ? "bg-green-500" : "bg-red-500 animate-pulse"}`}></span>
-                    {geoStatus==="allowed" ? "Location OK" : "Location lost"}
-                  </span>
-                  {tabSwitches > 0 && (
-                    <span className="text-xs text-red-600 font-semibold">⚠ {tabSwitches} tab switch{tabSwitches>1?"es":""} (−{(tabSwitches*TAB_PENALTY).toFixed(1)})</span>
-                  )}
-                  {/* Timer */}
-                  <div className="text-center">
-                    <p className="text-xs text-gray-400 uppercase tracking-widest">Time</p>
-                    <p className={`font-mono font-bold text-3xl leading-none ${timerColor}`}>{formatTime(timeLeft)}</p>
-                    {!timerStarted && <p className="text-xs text-gray-400 italic">starts on first answer</p>}
-                  </div>
-                </div>
-              </div>
-
-              {/* Answer grid */}
-              <div className="bg-white rounded-xl shadow-md overflow-hidden mb-3">
-                {/* Grid header */}
-                <div className="bg-indigo-700 px-5 py-2.5 flex justify-between items-center">
-                  <span className="text-white font-semibold text-sm uppercase tracking-wider">Answer Grid</span>
-                  <span className="text-indigo-200 text-sm font-mono">{answeredCount} / 10 answered</span>
-                </div>
-
-                {/* Word answer section label */}
-                <div className="bg-amber-50 border-b border-amber-200 px-5 py-2 flex items-center gap-2">
-                  <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">Q1–5 · Word Answers · 2 marks each</span>
-                </div>
-
-                {/* Q1–5 word inputs */}
-                <div className="divide-y divide-gray-100">
-                  {QUESTIONS.filter(q=>q.type==="word").map(q => {
-                    const val = answers[q.id] || "";
-                    const filled = val.trim() !== "";
-                    return (
-                      <div key={q.id} className={`flex items-center gap-4 px-5 py-3 transition ${filled ? "bg-green-50" : "hover:bg-gray-50"}`}>
-                        <span className={`flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold ${filled ? "bg-green-500 text-white" : "bg-indigo-100 text-indigo-700"}`}>
-                          {q.id}
-                        </span>
-                        <input
-                          type="text"
-                          value={val}
-                          onChange={e => setAnswer(q.id, e.target.value)}
-                          disabled={submitted}
-                          placeholder={`Answer for Q${q.id}…`}
-                          autoComplete="off"
-                          className={`flex-1 px-4 py-2.5 border-2 rounded-lg font-mono text-sm outline-none transition ${filled ? "border-green-400 bg-white" : "border-gray-200 focus:border-indigo-400"}`}
-                          style={{userSelect:"auto",WebkitUserSelect:"auto"}}
-                        />
-                        {q.id === 3 && <span className="text-xs text-gray-400 whitespace-nowrap hidden sm:block">list all 3</span>}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* MCQ section label */}
-                <div className="bg-purple-50 border-t border-b border-purple-200 px-5 py-2 flex items-center gap-2">
-                  <span className="text-xs font-bold text-purple-700 uppercase tracking-wider">Q6–10 · Multiple Choice · 1 mark each</span>
-                </div>
-
-                {/* MCQ header row */}
-                <div className="grid grid-cols-5 px-5 py-2 bg-gray-50 border-b border-gray-100">
-                  <span className="text-xs font-bold text-gray-400 uppercase">Q#</span>
-                  {["A","B","C","D"].map(l => (
-                    <span key={l} className="text-xs font-bold text-gray-500 uppercase text-center">{l}</span>
-                  ))}
-                </div>
-
-                {/* Q6–10 MCQ rows */}
-                <div className="divide-y divide-gray-100">
-                  {QUESTIONS.filter(q=>q.type==="mcq").map(q => {
-                    const sel = answers[q.id];
-                    return (
-                      <div key={q.id} className={`grid grid-cols-5 items-center px-5 py-2 transition ${sel ? "bg-purple-50" : "hover:bg-gray-50"}`}>
-                        <span className={`flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold ${sel ? "bg-purple-600 text-white" : "bg-purple-100 text-purple-700"}`}>
-                          {q.id}
-                        </span>
-                        {["A","B","C","D"].map(opt => {
-                          const chosen = sel === opt;
-                          return (
-                            <div key={opt} className="flex justify-center">
-                              <button
-                                onClick={() => !submitted && setAnswer(q.id, opt)}
-                                className={`w-11 h-11 rounded-xl border-2 font-bold text-sm transition ${chosen ? "bg-purple-600 border-purple-600 text-white shadow-md" : "border-gray-200 text-gray-400 hover:border-purple-400 hover:text-purple-600 hover:bg-purple-50"}`}>
-                                {opt}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Submit row */}
-              <div className="flex items-center justify-between gap-4 flex-wrap">
-                <p className="text-sm text-gray-500">Review before submitting — you cannot change answers after.</p>
-                <button onClick={doSubmit} disabled={submitted}
-                  className={`px-8 py-3 rounded-xl font-bold text-white text-base transition ${submitted ? "bg-gray-300 cursor-not-allowed" : "bg-green-600 hover:bg-green-700 shadow-md"}`}>
-                  {submitted ? "Submitted…" : "Submit Answers ✓"}
-                </button>
-              </div>
-
-              <p className="text-center text-xs text-gray-400 mt-4">©Team Benny</p>
-            </div>
-          </div>
-        );
+  /* ── Group buttons ── */
+  (function buildGroups() {
+    const grid = document.getElementById('group-grid');
+    for (let g = 1; g <= 17; g++) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'group-btn'; btn.textContent = g; btn.dataset.group = `Group ${g}`;
+      btn.onclick = function() {
+        document.querySelectorAll('.group-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        groupNumber = btn.dataset.group;
+        document.getElementById('group-selected-label').textContent = `Selected: ${groupNumber}`;
       };
+      grid.appendChild(btn);
+    }
+  })();
 
-      ReactDOM.createRoot(document.getElementById("root")).render(<App />);
-    </script>
-  </body>
+  /* ── Timer trigger ── */
+  function maybeStartTimer() {
+    if (!timerStarted) {
+      timerStarted = true;
+      document.getElementById('timer-hint').style.display = 'none';
+      startTimer();
+    }
+  }
+
+  /* ── Count answered ── */
+  function countAnswered() {
+    const wCount = Object.values(wordAnswers).filter(v => v.trim() !== '').length;
+    const mCount = Object.keys(mcqAnswers).length;
+    return wCount + mCount;
+  }
+
+  function updateProgress() {
+    const n = countAnswered();
+    document.getElementById('ans-count').textContent = n;
+    document.getElementById('progress-text').textContent = `${n} / ${TOTAL_Q}`;
+    document.getElementById('progress-fill').style.width = `${(n / TOTAL_Q) * 100}%`;
+  }
+
+  /* ── Build word section ── */
+  function buildWordSection() {
+    const container = document.getElementById('word-section');
+    container.innerHTML = '';
+    WORD_QUESTIONS.forEach(q => {
+      const row = document.createElement('div');
+      row.className = 'word-row';
+      row.id = `word-row-${q.num}`;
+      row.innerHTML = `
+        <div class="word-row-num">${String(q.num).padStart(2,'0')}</div>
+        <div class="word-row-input-wrap">
+          <div class="word-row-hint">${q.hint}</div>
+          <textarea class="word-answer-box" id="word-inp-${q.num}" rows="1"
+            placeholder="Type your answer here…"
+            oninput="onWordInput(${q.num}, this)"
+            onkeydown="autoResize(this)"
+          ></textarea>
+        </div>`;
+      container.appendChild(row);
+    });
+  }
+
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  }
+
+  function onWordInput(qNum, el) {
+    wordAnswers[qNum] = el.value;
+    const row = document.getElementById(`word-row-${qNum}`);
+    if (el.value.trim() !== '') {
+      row.classList.add('answered');
+      el.classList.add('filled');
+    } else {
+      row.classList.remove('answered');
+      el.classList.remove('filled');
+    }
+    updateProgress();
+    maybeStartTimer();
+    autoResize(el);
+  }
+
+  /* ── Build MCQ section ── */
+  function buildMCQSection() {
+    const container = document.getElementById('mcq-section');
+    container.innerHTML = '';
+    for (let q = 6; q <= 10; q++) {
+      const row = document.createElement('div');
+      row.className = 'mcq-row';
+      row.id = `mcq-row-${q}`;
+      row.innerHTML = `<div class="q-num">${String(q).padStart(2,'0')}</div>` +
+        ['A','B','C','D'].map(opt => `
+          <div class="option-cell">
+            <input type="radio" name="q${q}" id="q${q}${opt}" value="${opt}" onchange="selectMCQ(${q},'${opt}')">
+            <label for="q${q}${opt}">${opt}</label>
+          </div>`).join('');
+      container.appendChild(row);
+    }
+  }
+
+  function selectMCQ(qNum, opt) {
+    mcqAnswers[qNum] = opt;
+    document.getElementById(`mcq-row-${qNum}`).classList.add('answered');
+    updateProgress();
+    maybeStartTimer();
+  }
+
+  /* ── Timer ── */
+  function startTimer() {
+    timerInterval = setInterval(() => {
+      timeLeft--;
+      updateTimerDisplay();
+      if (timeLeft <= 0) { clearInterval(timerInterval); submitQuiz(); }
+    }, 1000);
+  }
+
+  function updateTimerDisplay() {
+    const el = document.getElementById('timer-display');
+    const mins = Math.floor(timeLeft / 60), secs = timeLeft % 60;
+    el.textContent = `${mins}:${String(secs).padStart(2,'0')}`;
+    el.classList.remove('warning','danger');
+    if (timeLeft <= 30) el.classList.add('danger');
+    else if (timeLeft <= 60) el.classList.add('warning');
+  }
+
+  /* ── Tab switch ── */
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !submitted) {
+      tabSwitches++;
+      const warn = document.getElementById('tab-warn');
+      warn.textContent = `⚠ Tab switches: ${tabSwitches} (−${(tabSwitches * TAB_PENALTY).toFixed(1)} pts)`;
+      warn.classList.add('visible');
+      setTimeout(() => warn.classList.remove('visible'), 3000);
+    }
+  });
+
+  /* ── Normalise answer for grading ── */
+  function normalise(str) {
+    return str.toLowerCase().trim()
+      .replace(/\s+/g, ' ')
+      .replace(/[^a-z0-9 ,\/\-]/g, '');
+  }
+
+  function gradeWord(qNum) {
+    const typed = normalise(wordAnswers[qNum] || '');
+    const q = WORD_QUESTIONS.find(q => q.num === qNum);
+    return q.accepted.some(a => normalise(a) === typed) ? 2 : 0;
+  }
+
+  /* ── Result comment ── */
+  function getResultComment(score, total) {
+    const pct = score / total;
+    if (pct >= 0.87) return { emoji: '🌟😄', comment: 'Excellent!' };
+    if (pct >= 0.73) return { emoji: '😊✨', comment: 'Very Good!' };
+    if (pct >= 0.53) return { emoji: '🙂👍', comment: 'Good!' };
+    if (pct >= 0.33) return { emoji: '😐📚', comment: 'More room for improvement' };
+    return               { emoji: '😔💪', comment: 'Sit up — you can do better!' };
+  }
+
+  /* ── Begin quiz ── */
+  async function beginQuiz() {
+    const nameEl = document.getElementById('reg-name');
+    const idxEl  = document.getElementById('reg-index');
+    const btn    = document.getElementById('btn-begin');
+
+    if (!nameEl.value.trim() || !idxEl.value.trim() || !groupNumber || !programme) {
+      alert('Please fill in all fields, select your programme, and select a group before continuing.');
+      return;
+    }
+
+    if (!locationVerified) {
+      const dot = document.getElementById('geo-dot');
+      if (dot.classList.contains('fail')) {
+        alert('⚠ You must be within the College of Engineering, KNUST to take this test. Location check failed.');
+        return;
+      }
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Checking…';
+
+    try {
+      const resp = await fetch(`${GOOGLE_SCRIPT_URL}?sheet=Sheet1`);
+      const data = await resp.json();
+      const alreadyTaken = data.some(r =>
+        String(r.indexNumber || '').trim().toLowerCase() === idxEl.value.trim().toLowerCase()
+      );
+      if (alreadyTaken) {
+        alert('⚠ This index number has already been used to submit answers.\nYou cannot submit again.');
+        btn.disabled = false;
+        btn.textContent = 'Open Answer Sheet →';
+        return;
+      }
+    } catch(e) { console.warn('Could not verify index — proceeding.', e); }
+
+    studentName = nameEl.value.trim();
+    indexNumber = idxEl.value.trim();
+
+    document.getElementById('disp-name').textContent = studentName;
+    document.getElementById('disp-meta').textContent = `${indexNumber} · ${programme} · ${groupNumber}`;
+    document.getElementById('thanks-name').textContent = studentName;
+
+    buildWordSection();
+    buildMCQSection();
+
+    document.getElementById('reg-page').style.display   = 'none';
+    document.getElementById('sheet-page').style.display = 'block';
+
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('copy',  e => e.preventDefault());
+    document.addEventListener('cut',   e => e.preventDefault());
+  }
+
+  /* ── Submit ── */
+  async function submitQuiz() {
+    if (submitted) return;
+    submitted = true;
+    clearInterval(timerInterval);
+
+    document.getElementById('btn-submit').disabled = true;
+    document.getElementById('btn-submit').textContent = 'Submitting…';
+
+    const timeUsed     = TOTAL_TIME - timeLeft;
+    const tabDeduction = tabSwitches * TAB_PENALTY;
+
+    // Grade word answers (2 each)
+    let wordScore = 0;
+    for (let q = 1; q <= 5; q++) wordScore += gradeWord(q);
+
+    // Grade MCQ (1 each)
+    let mcqScore = 0;
+    for (let q = 6; q <= 10; q++) {
+      if (mcqAnswers[q] && mcqAnswers[q] === MCQ_ANSWERS[q]) mcqScore++;
+    }
+
+    const rawScore     = wordScore + mcqScore;         // out of 15
+    const finalScore   = Math.max(0, rawScore - tabDeduction);
+    const percentage   = ((finalScore / 15) * 100).toFixed(1);
+    const totalAnswered = countAnswered();
+
+    // Build answer strings
+    const wordAnswerStr = Array.from({length:5}, (_,i) => `Q${i+1}=${(wordAnswers[i+1]||'-').replace(/,/g,';')}`).join(',');
+    const mcqAnswerStr  = Array.from({length:5}, (_,i) => `Q${i+6}=${mcqAnswers[i+6]||'-'}`).join(',');
+
+    const { emoji, comment } = getResultComment(Math.round(finalScore), 15);
+
+    const payload = {
+      sheet: 'Sheet1',
+      studentName, indexNumber, groupNumber, programme,
+      wordAnswers: wordAnswerStr,
+      mcqAnswers: mcqAnswerStr,
+      totalAnswered,
+      tabSwitches,
+      tabDeduction: tabDeduction.toFixed(1),
+      timeUsedSeconds: timeUsed,
+      timestamp: new Date().toLocaleString(),
+      wordScore,
+      mcqScore,
+      rawScore,
+      tabPenalty: tabDeduction.toFixed(1),
+      finalScore: finalScore.toFixed(1),
+      totalMarks: 15,
+      percentage,
+      resultComment: comment,
+    };
+
+    try {
+      await fetch(GOOGLE_SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } catch(e) { console.error('Submit error:', e); }
+
+    document.getElementById('sheet-page').style.display = 'none';
+    const tp = document.getElementById('thanks-page');
+    tp.style.display = 'flex';
+    document.getElementById('result-emoji').textContent  = emoji;
+    document.getElementById('result-comment').textContent = comment;
+    document.getElementById('thanks-inner').style.display = 'block';
+  }
+
+  document.getElementById('reg-index').addEventListener('paste', e => e.preventDefault());
+</script>
+</body>
 </html>
